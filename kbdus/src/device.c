@@ -14,7 +14,6 @@
 #include <linux/err.h>
 #include <linux/errno.h>
 #include <linux/export.h>
-#include <linux/genhd.h>
 #include <linux/init.h>
 #include <linux/ioctl.h>
 #include <linux/kernel.h>
@@ -35,6 +34,10 @@
 #include <linux/build_bug.h>
 #else
 #include <linux/bug.h>
+#endif
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 18, 0)
+#include <linux/genhd.h>
 #endif
 
 /* -------------------------------------------------------------------------- */
@@ -252,6 +255,43 @@ static void kbdus_device_adjust_config_(struct kbdus_device_config *config)
 
 /* -------------------------------------------------------------------------- */
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+
+static void kbdus_device_fill_queue_limits_(
+    struct queue_limits *lim, const struct kbdus_device_config *config)
+{
+    lim->logical_block_size  = (unsigned int)config->logical_block_size;
+    lim->physical_block_size = (unsigned int)config->physical_block_size;
+
+    lim->max_hw_sectors =
+        (unsigned int)(max(config->max_read_write_size, (u32)PAGE_SIZE) / 512u);
+
+    if (config->supports_write_zeros)
+        lim->max_write_zeroes_sectors = (unsigned int)(config->max_write_zeros_size / 512u);
+
+    if (config->supports_discard)
+        lim->max_hw_discard_sectors = (unsigned int)(config->max_discard_erase_size / 512u);
+
+    if (config->supports_secure_erase)
+        lim->max_secure_erase_sectors = (unsigned int)(config->max_discard_erase_size / 512u);
+
+    if (config->supports_discard || config->supports_secure_erase)
+        lim->discard_granularity = (unsigned int)config->logical_block_size;
+
+    if (config->rotational)
+        lim->features |= BLK_FEAT_ROTATIONAL;
+
+    if (config->supports_flush)
+    {
+        lim->features |= BLK_FEAT_WRITE_CACHE;
+
+        if (config->supports_fua_write)
+            lim->features |= BLK_FEAT_FUA;
+    }
+}
+
+#else
+
 // Atomically set or clear a request queue flag.
 static void kbdus_device_queue_flag_(
     struct request_queue *queue, unsigned int flag, bool value)
@@ -359,6 +399,8 @@ static void kbdus_device_config_request_queue_limits_(
             (unsigned int)config->logical_block_size;
     }
 }
+
+#endif
 
 static void kbdus_set_scheduler_none_(struct request_queue *q)
 {
@@ -654,6 +696,10 @@ static struct gendisk *kbdus_device_create_disk_(
     int minors;
     struct gendisk *disk;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+    struct queue_limits lim = {0};
+#endif
+
     // initialize tag set
 
     tag_set_flags = 0;
@@ -696,7 +742,12 @@ static struct gendisk *kbdus_device_create_disk_(
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+    kbdus_device_fill_queue_limits_(&lim, config);
+    disk = blk_mq_alloc_disk(tag_set, &lim, NULL);
+#else
     disk = blk_mq_alloc_disk(tag_set, NULL);
+#endif
 
     if (IS_ERR(disk))
     {
@@ -752,8 +803,10 @@ static struct gendisk *kbdus_device_create_disk_(
 
 #endif
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 11, 0)
     kbdus_device_config_request_queue_flags_(disk->queue, config);
     kbdus_device_config_request_queue_limits_(disk->queue, config);
+#endif
 
     // return disk
 
