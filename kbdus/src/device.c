@@ -704,8 +704,10 @@ static struct gendisk *kbdus_device_create_disk_(
 
     tag_set_flags = 0;
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 14, 0)
     if (config->merge_requests)
         tag_set_flags |= BLK_MQ_F_SHOULD_MERGE;
+#endif
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
     tag_set_flags |= BLK_MQ_F_NO_SCHED_BY_DEFAULT;
@@ -754,6 +756,11 @@ static struct gendisk *kbdus_device_create_disk_(
         blk_mq_free_tag_set(tag_set);
         return disk;
     }
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 14, 0)
+    if (!config->merge_requests)
+        blk_queue_flag_set(QUEUE_FLAG_NOMERGES, disk->queue);
+#endif
 
     disk->minors = minors;
 
