@@ -777,7 +777,11 @@ static struct gendisk *kbdus_device_create_disk_(
 #endif
 
     if (!config->enable_partition_scanning)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 17, 0)
+        disk->flags |= GENHD_FL_NO_PART;
+#else
         disk->flags |= GENHD_FL_NO_PART_SCAN;
+#endif
 
     disk->major       = kbdus_device_major_;
     disk->first_minor = (int)config->minor;
