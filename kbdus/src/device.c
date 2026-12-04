@@ -621,10 +621,14 @@ static int kbdus_device_ioctl_submit_and_await_(
     pdu->ioctl_command  = command;
     pdu->ioctl_argument = arg_buffer;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 18, 0)
+    blk_execute_rq(req, false);
+#else
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
     blk_execute_rq(disk, req, 0);
 #else
     blk_execute_rq(disk->queue, disk, req, 0);
+#endif
 #endif
 
     ret = pdu->error_ioctl;
