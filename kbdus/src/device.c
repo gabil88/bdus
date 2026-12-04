@@ -974,7 +974,9 @@ void kbdus_device_destroy(struct kbdus_device *device)
 
     del_gendisk(device->disk);
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 0, 0)
     blk_cleanup_queue(device->disk->queue);
+#endif
     put_disk(device->disk);
 
     // destroy inverter
