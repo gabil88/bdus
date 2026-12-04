@@ -497,7 +497,11 @@ static int kbdus_device_mq_ops_queue_rq_(
 #endif
 
 static enum blk_eh_timer_return
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0)
+    kbdus_device_mq_ops_timeout_(struct request *req)
+#else
     kbdus_device_mq_ops_timeout_(struct request *req, bool reserved)
+#endif
 {
     struct kbdus_device *device;
 
